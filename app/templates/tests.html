@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Tests — TestFlow{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Tests</h1>
+    <p class="page-subtitle">{{ tests|length }} tests discovered &nbsp;·&nbsp;
+      <a href="/files" class="subtle-link">Manage test files →</a>
+    </p>
+  </div>
+  <button id="run-all-btn" class="btn btn-primary" onclick="runAllTests()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+      <polygon points="5,3 19,12 5,21"/>
+    </svg>
+    Run All Tests
+  </button>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<div id="status-banner" class="status-banner hidden">
+  <div class="spinner"></div>
+  <span id="status-text">Running…</span>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Test Suite</h2>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input type="text" id="test-search" placeholder="Filter tests…" class="search-input" oninput="filterTests(this.value)" />
+      <span class="badge badge--neutral" id="count-badge">{{ tests|length }} tests</span>
+    </div>
+  </div>
+
+  {% if tests %}
+  <table class="data-table" id="tests-table">
+    <thead>
+      <tr>
+        <th>Test Name</th>
+        <th>File</th>
+        <th style="width:110px;text-align:right;">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tests %}
+      <tr class="test-row" data-name="{{ t.name|lower }}" data-file="{{ t.file|lower }}">
+        <td>
+          <div class="test-name">
+            <svg class="test-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/>
+            </svg>
+            <span class="test-label">{{ t.name }}</span>
+          </div>
+        </td>
+        <td><code class="file-badge">{{ t.file }}</code></td>
+        <td style="text-align:right;">
+          <button
+            class="btn-run-one"
+            data-node="{{ t.full_id }}"
+            onclick="runOne(this)"
+            title="Run this test only"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11" height="11">
+              <polygon points="5,3 19,12 5,21"/>
+            </svg>
+            Run
+          </button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div id="no-results" class="empty-state hidden">
+    <p>No tests match your filter.</p>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="48" height="48" class="empty-icon">
+      <path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/>
+    </svg>
+    <p>No tests discovered.</p>
+    <small>Add test files to the <code>tests/</code> directory or <a href="/files">upload one</a>.</small>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterTests(query) {
+  const rows = document.querySelectorAll('.test-row');
+  const q = query.toLowerCase();
+  let visible = 0;
+  rows.forEach(row => {
+    const match = row.dataset.name.includes(q) || row.dataset.file.includes(q);
+    row.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  document.getElementById('count-badge').textContent = visible + ' tests';
+  document.getElementById('no-results').classList.toggle('hidden', visible > 0);
+}
+
+async function runAllTests() {
+  const btn = document.getElementById('run-all-btn');
+  startRunUI(btn, 'Running all tests…');
+  const ok = await postRun('/tests/run', {});
+  if (ok) {
+    showToast('All tests started! Redirecting…', 'success');
+    setTimeout(() => window.location.href = '/reports', 2500);
+  } else {
+    resetRunBtn(btn, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polygon points="5,3 19,12 5,21"/></svg> Run All Tests');
+  }
+}
+
+async function runOne(btn) {
+  const nodeId = btn.dataset.node;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner spinner-sm" style="border-color:rgba(99,102,241,.3);border-top-color:#6366f1;"></div>';
+
+  document.getElementById('status-text').textContent = `Running: ${nodeId.split('::').pop()}`;
+  document.getElementById('status-banner').classList.remove('hidden');
+
+  const ok = await postRun('/tests/run-one', { node_id: nodeId });
+  if (ok) {
+    showToast(`Test started. Redirecting to reports…`, 'success');
+    setTimeout(() => window.location.href = '/reports', 2000);
+  } else {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+    document.getElementById('status-banner').classList.add('hidden');
+  }
+}
+
+async function postRun(url, body) {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (data.error) { showToast(data.error, 'error'); return false; }
+    return true;
+  } catch {
+    showToast('Network error. Check server.', 'error');
+    return false;
+  }
+}
+
+function startRunUI(btn, label) {
+  btn.disabled = true;
+  btn.innerHTML = `<div class="spinner spinner-sm"></div> ${label}`;
+  document.getElementById('status-banner').classList.remove('hidden');
+  document.getElementById('status-text').textContent = label;
+}
+
+function resetRunBtn(btn, html) {
+  btn.disabled = false;
+  btn.innerHTML = html;
+  document.getElementById('status-banner').classList.add('hidden');
+}
+
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast toast--${type}`;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add('hidden'), 4000);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Reports — TestFlow{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports</h1>
+    <p class="page-subtitle">Full history of test executions</p>
+  </div>
+  <a href="/tests" class="btn btn-primary">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+      <polygon points="5,3 19,12 5,21"/>
+    </svg>
+    New Run
+  </a>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+  <span class="filter-label">Filter by status:</span>
+  <div class="filter-pills">
+    <a href="/reports" class="pill {% if not status_filter %}pill--active{% endif %}">All</a>
+    <a href="/reports?status=passed" class="pill pill--passed {% if status_filter == 'passed' %}pill--active{% endif %}">Passed</a>
+    <a href="/reports?status=failed" class="pill pill--failed {% if status_filter == 'failed' %}pill--active{% endif %}">Failed</a>
+    <a href="/reports?status=error" class="pill pill--error {% if status_filter == 'error' %}pill--active{% endif %}">Error</a>
+  </div>
+  <span class="filter-count">{{ total_records }} results</span>
+</div>
+
+<!-- Results Table -->
+<div class="card">
+  {% if results %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Status</th>
+        <th>Test Name</th>
+        <th>Duration</th>
+        <th>Run At</th>
+        <th>Error</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in results %}
+      <tr class="{% if r.status == 'failed' or r.status == 'error' %}row--failed{% endif %}">
+        <td>
+          <span class="status-badge status-badge--{{ r.status }}">{{ r.status }}</span>
+        </td>
+        <td>
+          <div class="test-full-name" title="{{ r.test_name }}">{{ r.test_name }}</div>
+        </td>
+        <td>
+          <span class="duration">{{ "%.3f"|format(r.execution_time or 0) }}s</span>
+        </td>
+        <td>
+          <span class="timestamp">{{ r.created_at.strftime('%d %b %Y, %H:%M:%S') }}</span>
+        </td>
+        <td>
+          {% if r.error_message %}
+          <button class="err-toggle" onclick="toggleError(this)">Show error</button>
+          <pre class="err-block hidden">{{ r.error_message }}</pre>
+          {% else %}
+          <span class="text-muted">—</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- Pagination -->
+  {% if total_pages > 1 %}
+  <div class="pagination">
+    {% if page > 1 %}
+    <a href="/reports?page={{ page - 1 }}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="page-btn">← Prev</a>
+    {% endif %}
+    <span class="page-info">Page {{ page }} of {{ total_pages }}</span>
+    {% if page < total_pages %}
+    <a href="/reports?page={{ page + 1 }}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="page-btn">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="48" height="48" class="empty-icon">
+      <path d="M9 17v-2m3 2v-4m3 4v-6M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+    </svg>
+    <p>No reports found{% if status_filter %} for status "{{ status_filter }}"{% endif %}.</p>
+    <a href="/tests" class="btn btn-primary btn-sm">Run tests first</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleError(btn) {
+  const pre = btn.nextElementSibling;
+  if (pre.classList.contains('hidden')) {
+    pre.classList.remove('hidden');
+    btn.textContent = 'Hide error';
+  } else {
+    pre.classList.add('hidden');
+    btn.textContent = 'Show error';
+  }
+}
+</script>
+{% endblock %}
